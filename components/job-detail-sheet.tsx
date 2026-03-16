@@ -65,6 +65,7 @@ export default function JobDetailSheet({
   const isEngineer = role === 'engineer'
   const isOwnJob = job.assignedEngineerId === currentEngineerId
   const canSelfClaim = isEngineer && !job.assignedEngineerId && job.status === 'pending'
+  const deviceReadOnly = isEngineer && !isOwnJob
 
   const handleAssign = async () => {
     if (!selectedEngineerId) return
@@ -177,6 +178,14 @@ export default function JobDetailSheet({
           </div>
         </div>
 
+        {/* View-only banner for engineers viewing another engineer's job */}
+        {isEngineer && !isOwnJob && !!job.assignedEngineerId && (
+          <div className="mx-4 mt-2 px-3 py-2 bg-slate-100 border border-slate-200 text-slate-500 text-xs font-medium rounded-lg flex items-center gap-2">
+            <span>👁</span>
+            View only — this job belongs to another engineer
+          </div>
+        )}
+
         {/* Save feedback */}
         {saveMsg && (
           <div className="mx-4 mt-2 px-3 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium rounded-lg">
@@ -225,12 +234,16 @@ export default function JobDetailSheet({
                 <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5 block">Notes</label>
                 <textarea
                   value={notes}
-                  onChange={e => setNotes(e.target.value)}
+                  onChange={e => isEngineer && !isOwnJob ? undefined : setNotes(e.target.value)}
+                  readOnly={isEngineer && !isOwnJob}
                   rows={3}
                   placeholder="Add notes..."
-                  className="w-full text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-sky-400"
+                  className={cn(
+                    "w-full text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-sky-400",
+                    isEngineer && !isOwnJob && "cursor-default text-slate-400"
+                  )}
                 />
-                {notes !== job.notes && (
+                {notes !== job.notes && !(isEngineer && !isOwnJob) && (
                   <button
                     onClick={handleSaveNotes}
                     className="mt-2 text-xs bg-sky-500 hover:bg-sky-600 text-white px-3 py-1.5 rounded-lg font-medium transition-colors"
@@ -378,31 +391,33 @@ export default function JobDetailSheet({
                     <FormLabel>Device Type</FormLabel>
                     <select
                       value={deviceForm.deviceType || ''}
-                      onChange={e => setDeviceForm(p => ({ ...p, deviceType: e.target.value }))}
-                      className="w-full text-sm border border-slate-200 rounded-lg px-2.5 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-sky-400"
+                      onChange={e => !deviceReadOnly && setDeviceForm(p => ({ ...p, deviceType: e.target.value }))}
+                      disabled={deviceReadOnly}
+                      className={cn("w-full text-sm border border-slate-200 rounded-lg px-2.5 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-sky-400", deviceReadOnly && "bg-slate-50 text-slate-400 cursor-default")}
                     >
                       <option value="">Select type...</option>
                       {DEVICE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                     </select>
                   </div>
-                  <FormField label="Brand" value={deviceForm.brand || ''} onChange={v => setDeviceForm(p => ({ ...p, brand: v }))} />
-                  <FormField label="Model" value={deviceForm.model || ''} onChange={v => setDeviceForm(p => ({ ...p, model: v }))} />
+                  <FormField label="Brand" value={deviceForm.brand || ''} onChange={v => setDeviceForm(p => ({ ...p, brand: v }))} readOnly={deviceReadOnly} />
+                  <FormField label="Model" value={deviceForm.model || ''} onChange={v => setDeviceForm(p => ({ ...p, model: v }))} readOnly={deviceReadOnly} />
                   <div className="col-span-2">
                     <FormLabel>Serial Number</FormLabel>
                     <div className="relative">
                       <input
                         value={deviceForm.serialNumber || ''}
-                        onChange={e => setDeviceForm(p => ({ ...p, serialNumber: e.target.value }))}
+                        onChange={e => !deviceReadOnly && setDeviceForm(p => ({ ...p, serialNumber: e.target.value }))}
+                        readOnly={deviceReadOnly}
                         placeholder="SN-ONT-2025-XXXXX"
-                        className="w-full text-sm border border-slate-200 rounded-lg px-2.5 py-2 pr-9 font-mono focus:outline-none focus:ring-1 focus:ring-sky-400"
+                        className={cn("w-full text-sm border border-slate-200 rounded-lg px-2.5 py-2 pr-9 font-mono focus:outline-none focus:ring-1 focus:ring-sky-400", deviceReadOnly && "bg-slate-50 text-slate-400 cursor-default")}
                       />
                       <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-300">
                         <RefreshCw size={13} />
                       </span>
                     </div>
                   </div>
-                  <FormField label="MAC Address" value={deviceForm.macAddress || ''} onChange={v => setDeviceForm(p => ({ ...p, macAddress: v }))} placeholder="XX:XX:XX:XX:XX:XX" mono />
-                  <FormField label="Firmware" value={deviceForm.firmwareVersion || ''} onChange={v => setDeviceForm(p => ({ ...p, firmwareVersion: v }))} />
+                  <FormField label="MAC Address" value={deviceForm.macAddress || ''} onChange={v => setDeviceForm(p => ({ ...p, macAddress: v }))} placeholder="XX:XX:XX:XX:XX:XX" mono readOnly={deviceReadOnly} />
+                  <FormField label="Firmware" value={deviceForm.firmwareVersion || ''} onChange={v => setDeviceForm(p => ({ ...p, firmwareVersion: v }))} readOnly={deviceReadOnly} />
                 </div>
               </div>
 
@@ -415,30 +430,33 @@ export default function JobDetailSheet({
                     <FormLabel>Connection Type</FormLabel>
                     <select
                       value={deviceForm.connectionType || ''}
-                      onChange={e => setDeviceForm(p => ({ ...p, connectionType: e.target.value }))}
-                      className="w-full text-sm border border-slate-200 rounded-lg px-2.5 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-sky-400"
+                      onChange={e => !deviceReadOnly && setDeviceForm(p => ({ ...p, connectionType: e.target.value }))}
+                      disabled={deviceReadOnly}
+                      className={cn("w-full text-sm border border-slate-200 rounded-lg px-2.5 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-sky-400", deviceReadOnly && "bg-slate-50 text-slate-400 cursor-default")}
                     >
                       <option value="">Select...</option>
                       {CONNECTION_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                     </select>
                   </div>
-                  <FormField label="Port Number" value={deviceForm.portNumber || ''} onChange={v => setDeviceForm(p => ({ ...p, portNumber: v }))} placeholder="GE-0/1/4" mono />
-                  <FormField label="VLAN ID" value={deviceForm.vlanId || ''} onChange={v => setDeviceForm(p => ({ ...p, vlanId: v }))} placeholder="100" />
+                  <FormField label="Port Number" value={deviceForm.portNumber || ''} onChange={v => setDeviceForm(p => ({ ...p, portNumber: v }))} placeholder="GE-0/1/4" mono readOnly={deviceReadOnly} />
+                  <FormField label="VLAN ID" value={deviceForm.vlanId || ''} onChange={v => setDeviceForm(p => ({ ...p, vlanId: v }))} placeholder="100" readOnly={deviceReadOnly} />
                   <div className="col-span-2">
                     <FormLabel>IP Address</FormLabel>
                     <div className="flex items-center gap-2">
                       <input
                         value={deviceForm.ipAddress || ''}
-                        onChange={e => setDeviceForm(p => ({ ...p, ipAddress: e.target.value }))}
+                        onChange={e => !deviceReadOnly && setDeviceForm(p => ({ ...p, ipAddress: e.target.value }))}
+                        readOnly={deviceReadOnly || deviceForm.isDhcp}
                         disabled={deviceForm.isDhcp}
                         placeholder="192.168.1.x"
-                        className="flex-1 text-sm border border-slate-200 rounded-lg px-2.5 py-2 font-mono focus:outline-none focus:ring-1 focus:ring-sky-400 disabled:bg-slate-50 disabled:text-slate-400"
+                        className={cn("flex-1 text-sm border border-slate-200 rounded-lg px-2.5 py-2 font-mono focus:outline-none focus:ring-1 focus:ring-sky-400 disabled:bg-slate-50 disabled:text-slate-400", deviceReadOnly && "bg-slate-50 text-slate-400 cursor-default")}
                       />
                       <label className="flex items-center gap-1.5 cursor-pointer shrink-0">
                         <div
-                          onClick={() => setDeviceForm(p => ({ ...p, isDhcp: !p.isDhcp }))}
+                          onClick={() => !deviceReadOnly && setDeviceForm(p => ({ ...p, isDhcp: !p.isDhcp }))}
                           className={cn(
-                            'w-8 h-4.5 rounded-full relative transition-colors cursor-pointer',
+                            'w-8 h-4.5 rounded-full relative transition-colors',
+                            deviceReadOnly ? 'cursor-default' : 'cursor-pointer',
                             deviceForm.isDhcp ? 'bg-sky-500' : 'bg-slate-300'
                           )}
                         >
@@ -451,19 +469,21 @@ export default function JobDetailSheet({
                       </label>
                     </div>
                   </div>
-                  <FormField label="Uplink Port" value={deviceForm.uplinkPort || ''} onChange={v => setDeviceForm(p => ({ ...p, uplinkPort: v }))} />
-                  <FormField label="Downlink Port" value={deviceForm.downlinkPort || ''} onChange={v => setDeviceForm(p => ({ ...p, downlinkPort: v }))} />
-                  <FormField label="OLT / DSLAM" value={deviceForm.oltName || ''} onChange={v => setDeviceForm(p => ({ ...p, oltName: v }))} />
-                  <FormField label="Cable ID" value={deviceForm.cableId || ''} onChange={v => setDeviceForm(p => ({ ...p, cableId: v }))} mono />
+                  <FormField label="Uplink Port" value={deviceForm.uplinkPort || ''} onChange={v => setDeviceForm(p => ({ ...p, uplinkPort: v }))} readOnly={deviceReadOnly} />
+                  <FormField label="Downlink Port" value={deviceForm.downlinkPort || ''} onChange={v => setDeviceForm(p => ({ ...p, downlinkPort: v }))} readOnly={deviceReadOnly} />
+                  <FormField label="OLT / DSLAM" value={deviceForm.oltName || ''} onChange={v => setDeviceForm(p => ({ ...p, oltName: v }))} readOnly={deviceReadOnly} />
+                  <FormField label="Cable ID" value={deviceForm.cableId || ''} onChange={v => setDeviceForm(p => ({ ...p, cableId: v }))} mono readOnly={deviceReadOnly} />
                 </div>
               </div>
 
+              {!deviceReadOnly && (
               <button
                 onClick={handleSaveDevice}
                 className="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2.5 rounded-xl text-sm transition-colors flex items-center justify-center gap-2"
               >
                 <Save size={14} /> Save Device Info
               </button>
+              )}
             </div>
           )}
 
@@ -486,9 +506,11 @@ export default function JobDetailSheet({
                 {job.checklist.map(item => (
                   <button
                     key={item.id}
-                    onClick={() => onToggleChecklist(job.id, item.id)}
+                    onClick={() => !deviceReadOnly && onToggleChecklist(job.id, item.id)}
+                    disabled={deviceReadOnly}
                     className={cn(
                       'w-full flex items-start gap-3 p-3 rounded-xl border text-left transition-all',
+                      deviceReadOnly ? 'cursor-default' : '',
                       item.checked
                         ? 'bg-emerald-50 border-emerald-200'
                         : 'bg-white border-slate-200 hover:border-slate-300'
@@ -522,24 +544,26 @@ export default function JobDetailSheet({
                     <FormLabel>Download (Mbps)</FormLabel>
                     <input
                       value={deviceForm.downloadSpeed || ''}
-                      onChange={e => setDeviceForm(p => ({ ...p, downloadSpeed: e.target.value }))}
+                      onChange={e => !deviceReadOnly && setDeviceForm(p => ({ ...p, downloadSpeed: e.target.value }))}
+                      readOnly={deviceReadOnly}
                       type="number"
                       placeholder="e.g. 100"
-                      className="w-full text-sm border border-slate-200 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                      className={cn("w-full text-sm border border-slate-200 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-sky-400", deviceReadOnly && "bg-slate-50 text-slate-400 cursor-default")}
                     />
                   </div>
                   <div>
                     <FormLabel>Upload (Mbps)</FormLabel>
                     <input
                       value={deviceForm.uploadSpeed || ''}
-                      onChange={e => setDeviceForm(p => ({ ...p, uploadSpeed: e.target.value }))}
+                      onChange={e => !deviceReadOnly && setDeviceForm(p => ({ ...p, uploadSpeed: e.target.value }))}
+                      readOnly={deviceReadOnly}
                       type="number"
                       placeholder="e.g. 50"
-                      className="w-full text-sm border border-slate-200 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                      className={cn("w-full text-sm border border-slate-200 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-sky-400", deviceReadOnly && "bg-slate-50 text-slate-400 cursor-default")}
                     />
                   </div>
                 </div>
-                {(deviceForm.downloadSpeed || deviceForm.uploadSpeed) && (
+                {!deviceReadOnly && (deviceForm.downloadSpeed || deviceForm.uploadSpeed) && (
                   <button
                     onClick={handleSaveDevice}
                     className="mt-3 text-xs bg-sky-500 hover:bg-sky-600 text-white px-3 py-1.5 rounded-lg font-medium transition-colors"
@@ -605,19 +629,21 @@ function FormLabel({ children }: { children: React.ReactNode }) {
   return <label className="text-xs font-semibold text-slate-500 mb-1 block">{children}</label>
 }
 
-function FormField({ label, value, onChange, placeholder, mono }: {
-  label: string; value: string; onChange: (v: string) => void; placeholder?: string; mono?: boolean
+function FormField({ label, value, onChange, placeholder, mono, readOnly }: {
+  label: string; value: string; onChange: (v: string) => void; placeholder?: string; mono?: boolean; readOnly?: boolean
 }) {
   return (
     <div>
       <FormLabel>{label}</FormLabel>
       <input
         value={value}
-        onChange={e => onChange(e.target.value)}
+        onChange={readOnly ? () => {} : e => onChange(e.target.value)}
+        readOnly={readOnly}
         placeholder={placeholder}
         className={cn(
           'w-full text-sm border border-slate-200 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-sky-400',
-          mono && 'font-mono'
+          mono && 'font-mono',
+          readOnly && 'bg-slate-50 text-slate-400 cursor-default'
         )}
       />
     </div>

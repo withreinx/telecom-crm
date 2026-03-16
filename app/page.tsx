@@ -1,5 +1,10 @@
 import AppShell from '@/components/app-shell'
+import AuthGuard from '@/components/auth-guard'
 
 export default function Home() {
-  return <AppShell />
+  return (
+    <AuthGuard>
+      <AppShell />
+    </AuthGuard>
+  )
 }

@@ -1,8 +1,9 @@
 'use client'
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import type { Job, Engineer, UserRole, JobStatus, DeviceInfo } from '@/lib/types'
-import { ENGINEERS, INITIAL_JOBS } from '@/lib/mock-data'
-import { generateActivityId } from '@/lib/utils'
+import { apiFetch } from '@/lib/api'
+import { useWebSocket } from '@/lib/use-websocket'
+import { toast } from 'sonner'
 import JobDetailSheet from './job-detail-sheet'
 import NewJobDialog from './new-job-dialog'
 import JobsView from './views/jobs-view'
@@ -36,20 +37,21 @@ export default function AppShell() {
   const { user, logout } = useAuth()
 
   const role: UserRole = user?.role ?? 'engineer'
-  // Keycloak token дахь engineer_id эсвэл username-аар engineer хайна
-  const currentEngineer = ENGINEERS.find(
-    e => e.id === user?.engineerId || e.name.toLowerCase() === user?.username?.toLowerCase()
-  )
-  const currentEngineerId = currentEngineer?.id ?? ''
 
-  const [jobs, setJobs] = useState<Job[]>(INITIAL_JOBS)
-  const [engineers] = useState<Engineer[]>(ENGINEERS)
+  const [jobs, setJobs] = useState<Job[]>([])
+  const [engineers, setEngineers] = useState<Engineer[]>([])
+  const [loading, setLoading] = useState(true)
   const [activeView, setActiveView] = useState<View>(role === 'supervisor' ? 'dashboard' : 'my-jobs')
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null)
   const [showNewJob, setShowNewJob] = useState(false)
-  const [notifications, setNotifications] = useState(3)
+  const [notifications, setNotifications] = useState(0)
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
+
+  const currentEngineer = engineers.find(
+    e => e.id === user?.engineerId || e.name.toLowerCase() === user?.username?.toLowerCase()
+  )
+  const currentEngineerId = currentEngineer?.id ?? user?.engineerId ?? ''
 
   const views = role === 'supervisor' ? SUPERVISOR_VIEWS : ENGINEER_VIEWS
 
@@ -57,99 +59,163 @@ export default function AppShell() {
 
   const unassignedCount = jobs.filter(j => !j.assignedEngineerId && j.status === 'pending').length
 
-  const addLog = useCallback((jobId: string, action: string, actor: string, type: Job['activityLog'][0]['type']) => {
-    setJobs(prev => prev.map(j => j.id === jobId ? {
-      ...j,
-      activityLog: [...j.activityLog, {
-        id: generateActivityId(),
-        timestamp: new Date().toISOString(),
-        action, actor, type
-      }]
-    } : j))
+  // ── Data fetching ─────────────────────────────────────────────────────
+
+  const fetchJobs = useCallback(async () => {
+    try {
+      const data = await apiFetch<Job[]>(role === 'engineer' ? '/api/jobs/my' : '/api/jobs')
+      setJobs(data)
+    } catch {
+      toast.error('Failed to refresh jobs')
+    }
+  }, [role])
+
+  useEffect(() => {
+    async function loadAll() {
+      setLoading(true)
+      try {
+        const jobsPath = role === 'engineer' ? '/api/jobs/my' : '/api/jobs'
+        const [jobsData, engineersData] = await Promise.all([
+          apiFetch<Job[]>(jobsPath),
+          apiFetch<Engineer[]>('/api/engineers'),
+        ])
+        setJobs(jobsData)
+        setEngineers(engineersData)
+      } catch (err) {
+        console.error('Failed to load:', err)
+        toast.error('Failed to load data. Is the backend running?')
+      } finally {
+        setLoading(false)
+      }
+    }
+    loadAll()
+  }, [role, currentEngineerId])
+
+  // ── WebSocket (engineers only) ────────────────────────────────────────
+
+  const handleJobUpdated = useCallback((jobId: string, updates: Partial<Job>) => {
+    setJobs(prev => prev.map(j => j.id === jobId ? { ...j, ...updates } : j))
   }, [])
+
+  useWebSocket({
+    engineerId: user?.engineerId ?? null,
+    role,
+    onJobAssigned: (customerName) => {
+      toast.info(`New job assigned: ${customerName}`)
+      setNotifications(n => n + 1)
+    },
+    onRefetch: fetchJobs,
+    onJobUpdated: handleJobUpdated,
+  })
+
+  // ── Handlers ──────────────────────────────────────────────────────────
 
   const handleUpdateJob = useCallback((jobId: string, updates: Partial<Job>) => {
     setJobs(prev => prev.map(j => j.id === jobId ? { ...j, ...updates } : j))
   }, [])
 
-  const handleAssign = useCallback((jobId: string, engineerId: string, date: string, time: string) => {
-    const eng = engineers.find(e => e.id === engineerId)
-    setJobs(prev => prev.map(j => j.id === jobId ? {
-      ...j,
-      assignedEngineerId: engineerId,
-      status: 'assigned',
-      scheduledDate: date || j.scheduledDate,
-      scheduledTime: time || j.scheduledTime,
-      activityLog: [...j.activityLog, {
-        id: generateActivityId(),
-        timestamp: new Date().toISOString(),
-        action: `Assigned to ${eng?.name || 'Engineer'}`,
-        actor: role === 'supervisor' ? 'Supervisor' : 'You',
-        type: 'assign'
-      }]
-    } : j))
-    setNotifications(n => n + 1)
-  }, [engineers, role])
+  const handleAssign = useCallback(async (jobId: string, engineerId: string, date: string, time: string) => {
+    try {
+      const updated = await apiFetch<Job>(`/api/jobs/${jobId}/assign`, {
+        method: 'PATCH',
+        body: JSON.stringify({ engineerId, scheduledDate: date, scheduledTime: time }),
+      })
+      setJobs(prev => prev.map(j => j.id === jobId ? updated : j))
+      setNotifications(n => n + 1)
+    } catch {
+      toast.error('Failed to assign job')
+    }
+  }, [])
 
-  const handleSelfClaim = useCallback((jobId: string) => {
-    const eng = engineers.find(e => e.id === currentEngineerId)
-    if (!eng) return
-    setJobs(prev => prev.map(j => j.id === jobId ? {
-      ...j,
-      assignedEngineerId: currentEngineerId,
-      status: 'assigned',
-      activityLog: [...j.activityLog, {
-        id: generateActivityId(),
-        timestamp: new Date().toISOString(),
-        action: `Self-assigned by ${eng.name}`,
-        actor: eng.name,
-        type: 'claim'
-      }]
-    } : j))
-  }, [currentEngineerId, engineers])
+  const handleSelfClaim = useCallback(async (jobId: string) => {
+    const job = jobs.find(j => j.id === jobId)
+    try {
+      const updated = await apiFetch<Job>(`/api/jobs/${jobId}/self-claim`, { method: 'PATCH' })
+      setJobs(prev => prev.map(j => j.id === jobId ? updated : j))
+      toast.success(`✓ Job claimed: ${job?.customerName ?? jobId}`)
+    } catch {
+      toast.error('Failed to claim job')
+    }
+  }, [jobs])
 
-  const handleStatusChange = useCallback((jobId: string, status: JobStatus) => {
-    const actor = role === 'supervisor' ? 'Supervisor' : currentEngineer?.name || 'Engineer'
-    setJobs(prev => prev.map(j => j.id === jobId ? {
-      ...j, status,
-      activityLog: [...j.activityLog, {
-        id: generateActivityId(),
-        timestamp: new Date().toISOString(),
-        action: `Status changed to ${status.replace('-', ' ').replace(/\b\w/g, c => c.toUpperCase())}`,
-        actor, type: 'status'
-      }]
-    } : j))
-  }, [role, currentEngineer])
+  const handleStatusChange = useCallback(async (jobId: string, status: JobStatus) => {
+    try {
+      const updated = await apiFetch<Job>(`/api/jobs/${jobId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      })
+      setJobs(prev => prev.map(j => j.id === jobId ? updated : j))
+      toast.success('✓ Status updated')
+    } catch {
+      toast.error('Failed to update status')
+    }
+  }, [])
 
-  const handleUpdateDevice = useCallback((jobId: string, device: Partial<DeviceInfo>) => {
-    const actor = currentEngineer?.name || 'Supervisor'
-    setJobs(prev => prev.map(j => j.id === jobId ? {
-      ...j,
-      device: { ...j.device, ...device },
-      activityLog: [...j.activityLog, {
-        id: generateActivityId(),
-        timestamp: new Date().toISOString(),
-        action: device.serialNumber ? `Device info updated — SN: ${device.serialNumber}` : 'Device information updated',
-        actor, type: 'device'
-      }]
-    } : j))
-  }, [currentEngineer])
+  const handleUpdateDevice = useCallback(async (jobId: string, device: Partial<DeviceInfo>) => {
+    try {
+      const updated = await apiFetch<Job>(`/api/jobs/${jobId}/device`, {
+        method: 'PUT',
+        body: JSON.stringify(device),
+      })
+      setJobs(prev => prev.map(j => j.id === jobId ? updated : j))
+      toast.success('✓ Device info saved')
+    } catch {
+      toast.error('Failed to update device info')
+    }
+  }, [])
 
-  const handleToggleChecklist = useCallback((jobId: string, itemId: string) => {
+  const handleToggleChecklist = useCallback(async (jobId: string, itemId: string) => {
+    const job = jobs.find(j => j.id === jobId)
+    const item = job?.checklist.find(c => c.id === itemId)
+    if (!item) return
+    // Optimistic update
     setJobs(prev => prev.map(j => j.id === jobId ? {
       ...j,
       checklist: j.checklist.map(c => c.id === itemId ? { ...c, checked: !c.checked } : c)
     } : j))
-  }, [])
+    try {
+      const updated = await apiFetch<Job>(`/api/jobs/${jobId}/checklist`, {
+        method: 'PATCH',
+        body: JSON.stringify({ itemId, checked: !item.checked }),
+      })
+      setJobs(prev => prev.map(j => j.id === jobId ? updated : j))
+    } catch {
+      // Revert optimistic update
+      setJobs(prev => prev.map(j => j.id === jobId ? {
+        ...j,
+        checklist: j.checklist.map(c => c.id === itemId ? { ...c, checked: item.checked } : c)
+      } : j))
+      toast.error('Failed to update checklist')
+    }
+  }, [jobs])
 
-  const handleCreateJob = useCallback((job: Job) => {
-    setJobs(prev => [job, ...prev])
-    setNotifications(n => n + 1)
+  const handleCreateJob = useCallback(async (job: Job) => {
+    try {
+      const created = await apiFetch<Job>('/api/jobs', {
+        method: 'POST',
+        body: JSON.stringify(job),
+      })
+      setJobs(prev => [created, ...prev])
+      setNotifications(n => n + 1)
+    } catch {
+      toast.error('Failed to create work order')
+    }
   }, [])
 
   const handleNavChange = (view: View) => {
     setActiveView(view)
     setSidebarOpen(false)
+  }
+
+  if (loading) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-slate-50">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-10 h-10 border-4 border-sky-500 border-t-transparent rounded-full animate-spin" />
+          <p className="text-sm text-slate-500">Loading work orders…</p>
+        </div>
+      </div>
+    )
   }
 
   return (

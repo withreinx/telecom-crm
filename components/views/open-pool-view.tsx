@@ -101,7 +101,7 @@ export default function OpenPoolView({ jobs, engineers, role, currentEngineerId,
                         onClick={() => onSelfClaim(job.id)}
                         className="flex-1 text-xs font-semibold text-white bg-sky-500 hover:bg-sky-600 rounded-lg py-2 transition-colors"
                       >
-                        Claim Job
+                        Claim This Job
                       </button>
                     ) : (
                       <button

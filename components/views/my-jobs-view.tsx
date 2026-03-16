@@ -14,6 +14,7 @@ export default function MyJobsView({ jobs, engineer, onSelectJob }: Props) {
   const myJobs = jobs.filter(j => j.assignedEngineerId === engineer?.id && j.status !== 'cancelled')
   const active = myJobs.filter(j => j.status === 'in-progress')
   const upcoming = myJobs.filter(j => j.status === 'assigned')
+  const onHold = myJobs.filter(j => j.status === 'on-hold')
   const done = myJobs.filter(j => j.status === 'completed')
 
   return (
@@ -53,6 +54,13 @@ export default function MyJobsView({ jobs, engineer, onSelectJob }: Props) {
           </Section>
         )}
 
+        {/* On Hold */}
+        {onHold.length > 0 && (
+          <Section title="On Hold" count={onHold.length} accent="slate">
+            {onHold.map(job => <JobCard key={job.id} job={job} onSelect={onSelectJob} />)}
+          </Section>
+        )}
+
         {/* Completed */}
         {done.length > 0 && (
           <Section title="Completed" count={done.length} accent="green">
@@ -81,6 +89,7 @@ function Section({ title, count, accent, children }: {
     amber: 'text-amber-700 bg-amber-50 border-amber-200',
     blue: 'text-blue-700 bg-blue-50 border-blue-200',
     green: 'text-emerald-700 bg-emerald-50 border-emerald-200',
+    slate: 'text-slate-600 bg-slate-100 border-slate-300',
   }
   return (
     <div>

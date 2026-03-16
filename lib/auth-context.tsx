@@ -11,6 +11,7 @@ import React, {
 import type Keycloak from 'keycloak-js'
 import type { UserRole } from '@/lib/types'
 import { getKeycloak } from '@/lib/keycloak'
+import { setApiToken } from '@/lib/api'
 
 export interface AuthUser {
   id: string
@@ -61,6 +62,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .then((auth) => {
         setAuthenticated(auth)
         if (auth && kc.tokenParsed) {
+          setApiToken(kc.token)
           setToken(kc.token)
           setUser(buildUser(kc.tokenParsed))
         }
@@ -74,6 +76,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       kc.updateToken(30)
         .then((refreshed) => {
           if (refreshed) {
+            setApiToken(kc.token)
             setToken(kc.token)
             if (kc.tokenParsed) setUser(buildUser(kc.tokenParsed))
           }
@@ -82,6 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     kc.onAuthRefreshSuccess = () => {
+      setApiToken(kc.token)
       setToken(kc.token)
       if (kc.tokenParsed) setUser(buildUser(kc.tokenParsed))
     }
@@ -114,7 +118,7 @@ function buildUser(tokenParsed: Record<string, unknown>): AuthUser {
   const realmRoles: string[] =
     (tokenParsed.realm_access as { roles?: string[] } | undefined)?.roles ?? []
 
-  const role: UserRole = realmRoles.includes('supervisor') ? 'supervisor' : 'engineer'
+  const role: UserRole = realmRoles.some(r => r.toUpperCase() === 'SUPERVISOR') ? 'supervisor' : 'engineer'
 
   const firstName = String(tokenParsed.given_name ?? '')
   const lastName = String(tokenParsed.family_name ?? '')
@@ -123,7 +127,7 @@ function buildUser(tokenParsed: Record<string, unknown>): AuthUser {
 
   // Keycloak token attribute дотор engineer_id байвал авна
   const engineerId =
-    typeof tokenParsed.engineer_id === 'string' ? tokenParsed.engineer_id : null
+    typeof tokenParsed.engineerId === 'string' ? tokenParsed.engineerId : null
 
   return {
     id: String(tokenParsed.sub ?? ''),

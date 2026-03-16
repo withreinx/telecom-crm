@@ -31,7 +31,7 @@ interface AuthContextType {
   token: string | undefined
   loading: boolean
   login: () => void
-  logout: () => void
+  logout: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -40,7 +40,7 @@ const AuthContext = createContext<AuthContextType>({
   token: undefined,
   loading: true,
   login: () => {},
-  logout: () => {},
+  logout: async () => {},
 })
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -93,13 +93,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(() => keycloakRef.current?.login(), [])
 
-  const logout = useCallback(
-    () =>
-      keycloakRef.current?.logout({
+  const logout = useCallback(async () => {
+    const kc = keycloakRef.current
+    if (!kc) return
+
+    try {
+      await kc.logout({
         redirectUri: typeof window !== 'undefined' ? window.location.origin : undefined,
-      }),
-    []
-  )
+      })
+    } catch {
+      // Fallback: clear local auth state and redirect to Keycloak logout
+      kc.clearToken()
+      setAuthenticated(false)
+      setUser(null)
+      setToken(undefined)
+      setApiToken(undefined)
+      if (typeof window !== 'undefined') {
+        const url = process.env.NEXT_PUBLIC_KEYCLOAK_URL
+        const realm = process.env.NEXT_PUBLIC_KEYCLOAK_REALM
+        window.location.href = `${url}/realms/${realm}/protocol/openid-connect/logout`
+      }
+    }
+  }, [])
 
   return (
     <AuthContext.Provider value={{ authenticated, user, token, loading, login, logout }}>

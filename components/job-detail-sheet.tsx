@@ -100,7 +100,7 @@ export default function JobDetailSheet({
 
   const tabs: { id: TabId; label: string; icon: React.ReactNode }[] = [
     { id: 'info', label: 'Info', icon: <User size={14} /> },
-    { id: 'assign', label: 'Assign', icon: <User size={14} /> },
+    // { id: 'assign', label: 'Assign', icon: <User size={14} /> },
     { id: 'device', label: 'Device', icon: <Server size={14} /> },
     { id: 'checklist', label: `Check (${checklistDone}/${checklistTotal})`, icon: <CheckSquare size={14} /> },
     { id: 'log', label: 'Log', icon: <Activity size={14} /> },

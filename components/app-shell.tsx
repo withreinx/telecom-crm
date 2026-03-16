@@ -461,7 +461,7 @@ export default function AppShell() {
 
       {/* Click outside to close menus */}
       {showUserMenu && (
-        <div className="fixed inset-0 z-30" onClick={() => setShowUserMenu(false)} />
+        <div className="fixed inset-0 z-10" onClick={() => setShowUserMenu(false)} />
       )}
     </div>
   )

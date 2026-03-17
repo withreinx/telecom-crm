@@ -1,7 +1,7 @@
 'use client'
 import { useState, useCallback, useEffect } from 'react'
-import type { Job, Engineer, UserRole, JobStatus, DeviceInfo } from '@/lib/types'
-import { apiFetch } from '@/lib/api'
+import type { Job, Engineer, UserRole, JobStatus, DeviceInfo, SerialResponse } from '@/lib/types'
+import { apiFetch, fetchSerials } from '@/lib/api'
 import { useWebSocket } from '@/lib/use-websocket'
 import { toast } from 'sonner'
 import JobDetailSheet from './job-detail-sheet'
@@ -163,6 +163,20 @@ export default function AppShell() {
       toast.error('Failed to update device info')
     }
   }, [])
+
+  const handleFetchSerials = useCallback(async (psId: string, serial?: string): Promise<SerialResponse[]> => {
+    const email = user?.email ?? ''
+    if (!email) {
+      toast.error('User email not found')
+      return []
+    }
+    try {
+      return await fetchSerials(psId, email, serial)
+    } catch {
+      toast.error('Failed to fetch serials from inventory')
+      return []
+    }
+  }, [user?.email])
 
   const handleToggleChecklist = useCallback(async (jobId: string, itemId: string) => {
     const job = jobs.find(j => j.id === jobId)
@@ -447,6 +461,7 @@ export default function AppShell() {
           onStatusChange={handleStatusChange}
           onUpdateDevice={handleUpdateDevice}
           onToggleChecklist={handleToggleChecklist}
+          onFetchSerials={handleFetchSerials}
         />
       )}
 

@@ -1,12 +1,13 @@
 'use client'
 import { useState, useEffect } from 'react'
-import type { Job, Engineer, UserRole, JobStatus, DeviceInfo, ActivityEntry } from '@/lib/types'
+import type { Job, Engineer, UserRole, JobStatus, DeviceInfo, ActivityEntry, SerialResponse } from '@/lib/types'
+import { toast } from 'sonner'
 import { StatusBadge, PriorityBadge } from './badges'
 import { cn, formatDate, formatTime, formatDateTime, isOverdue, generateActivityId, getStatusLabel } from '@/lib/utils'
 import {
   X, Phone, MapPin, Calendar, Clock, User, Wifi, Server,
   CheckSquare, Activity, ChevronDown, Loader2, AlertTriangle,
-  Zap, Package, Save, RefreshCw, ChevronRight
+  Zap, Package, Save, RefreshCw, ChevronRight, Search
 } from 'lucide-react'
 
 const STATUS_OPTIONS: JobStatus[] = ['pending', 'assigned', 'in-progress', 'on-hold', 'completed', 'cancelled']
@@ -26,6 +27,7 @@ interface Props {
   onStatusChange: (jobId: string, status: JobStatus) => void
   onUpdateDevice: (jobId: string, device: Partial<DeviceInfo>) => void
   onToggleChecklist: (jobId: string, itemId: string) => void
+  onFetchSerials: (psId: string, serial?: string) => Promise<SerialResponse[]>
 }
 
 type TabId = 'info' | 'assign' | 'device' | 'checklist' | 'log'
@@ -33,7 +35,7 @@ type TabId = 'info' | 'assign' | 'device' | 'checklist' | 'log'
 export default function JobDetailSheet({
   job, engineers, role, currentEngineerId,
   onClose, onUpdateJob, onAssign, onSelfClaim,
-  onStatusChange, onUpdateDevice, onToggleChecklist
+  onStatusChange, onUpdateDevice, onToggleChecklist, onFetchSerials
 }: Props) {
   const [activeTab, setActiveTab] = useState<TabId>('info')
   const [selectedEngineerId, setSelectedEngineerId] = useState('')
@@ -44,6 +46,10 @@ export default function JobDetailSheet({
   const [deviceForm, setDeviceForm] = useState<Partial<DeviceInfo>>({})
   const [statusDropdown, setStatusDropdown] = useState(false)
   const [notes, setNotes] = useState('')
+  const [serialSearch, setSerialSearch] = useState('')
+  const [serialResults, setSerialResults] = useState<SerialResponse[]>([])
+  const [serialLoading, setSerialLoading] = useState(false)
+  const [showSerialDropdown, setShowSerialDropdown] = useState(false)
 
   useEffect(() => {
     if (job) {
@@ -405,16 +411,74 @@ export default function JobDetailSheet({
                     <FormLabel>Serial Number</FormLabel>
                     <div className="relative">
                       <input
-                        value={deviceForm.serialNumber || ''}
-                        onChange={e => !deviceReadOnly && setDeviceForm(p => ({ ...p, serialNumber: e.target.value }))}
+                        value={serialSearch || deviceForm.serialNumber || ''}
+                        onChange={e => {
+                          if (deviceReadOnly) return
+                          const val = e.target.value
+                          setSerialSearch(val)
+                          setDeviceForm(p => ({ ...p, serialNumber: val }))
+                        }}
                         readOnly={deviceReadOnly}
-                        placeholder="SN-ONT-2025-XXXXX"
+                        placeholder="Search serial or type manually..."
                         className={cn("w-full text-sm border border-slate-200 rounded-lg px-2.5 py-2 pr-9 font-mono focus:outline-none focus:ring-1 focus:ring-sky-400", deviceReadOnly && "bg-slate-50 text-slate-400 cursor-default")}
                       />
-                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-300">
-                        <RefreshCw size={13} />
-                      </span>
+                      {!deviceReadOnly && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!deviceForm.deviceType) {
+                              toast.error('Select device type first')
+                              return
+                            }
+                            setSerialLoading(true)
+                            setShowSerialDropdown(true)
+                            try {
+                              const results = await onFetchSerials(
+                                deviceForm.deviceType,
+                                serialSearch || undefined
+                              )
+                              setSerialResults(results)
+                            } catch {
+                              setSerialResults([])
+                              toast.error('Failed to fetch serials')
+                            } finally {
+                              setSerialLoading(false)
+                            }
+                          }}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-sky-500 transition-colors"
+                          title="Search serials from inventory"
+                        >
+                          {serialLoading ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />}
+                        </button>
+                      )}
+                      {showSerialDropdown && serialResults.length > 0 && (
+                        <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-48 overflow-y-auto">
+                          {serialResults.map((s, i) => (
+                            <button
+                              key={`${s.resourceId}-${i}`}
+                              type="button"
+                              onClick={() => {
+                                setDeviceForm(p => ({ ...p, serialNumber: s.value }))
+                                setSerialSearch(s.value)
+                                setShowSerialDropdown(false)
+                              }}
+                              className="w-full text-left px-3 py-2 text-sm font-mono hover:bg-sky-50 border-b border-slate-50 last:border-0 flex justify-between items-center"
+                            >
+                              <span>{s.value}</span>
+                              <span className="text-xs text-slate-400">{s.psId}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {showSerialDropdown && !serialLoading && serialResults.length === 0 && (
+                        <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg p-3 text-center text-sm text-slate-400">
+                          No serials found
+                        </div>
+                      )}
                     </div>
+                    {showSerialDropdown && (
+                      <div className="fixed inset-0 z-40" onClick={() => setShowSerialDropdown(false)} />
+                    )}
                   </div>
                   <FormField label="MAC Address" value={deviceForm.macAddress || ''} onChange={v => setDeviceForm(p => ({ ...p, macAddress: v }))} placeholder="XX:XX:XX:XX:XX:XX" mono readOnly={deviceReadOnly} />
                   <FormField label="Firmware" value={deviceForm.firmwareVersion || ''} onChange={v => setDeviceForm(p => ({ ...p, firmwareVersion: v }))} readOnly={deviceReadOnly} />

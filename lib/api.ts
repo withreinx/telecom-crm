@@ -36,3 +36,19 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 
   return response.json() as Promise<T>
 }
+
+export async function fetchSerials(psId: string, email: string, serial?: string) {
+  const params = new URLSearchParams({ email })
+  if (serial) params.set('serial', serial)
+  return apiFetch<import('./types').SerialResponse[]>(`/api/stock/serials/${psId}?${params}`)
+}
+
+export async function assignSerials(
+  jobId: string,
+  serials: { psId: string; resourceId: string; serial: string }[]
+) {
+  return apiFetch<import('./types').Job>(`/api/jobs/${jobId}/serials`, {
+    method: 'PUT',
+    body: JSON.stringify({ serials }),
+  })
+}

@@ -52,6 +52,18 @@ export interface DeviceInfo {
   uploadSpeed: string
 }
 
+export interface SerialResponse {
+  resourceId: string
+  psId: string
+  value: string
+}
+
+export interface SerialInfo {
+  psId: string
+  resourceId: string
+  serial: string
+}
+
 export interface Job {
   id: string
   customerName: string
@@ -69,5 +81,6 @@ export interface Job {
   device: Partial<DeviceInfo>
   checklist: ChecklistItem[]
   activityLog: ActivityEntry[]
+  serials: SerialInfo[]
   createdAt: string
 }
